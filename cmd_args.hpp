@@ -79,12 +79,11 @@
 #define OPTIONAL_DOUBLE_ARG(name, default, flag, long_arg, label, description) \
 	OPTIONAL_ARG(double, name, default, flag, long_arg, label, description)
 
-// BOOLEAN_<default>_ARG(name, flag, long_arg, label, description)
+// BOOLEAN_<default>_ARG(name, flag, long_arg, description)
 	// name - field name in args_t
 	// default - (T)rue or (F)alse value as the value set by this option
 	// flag - short option flag (leave "" for no flag)
 	// long_arg - long option name (leave "" for no long option)
-	// label - option name in help print
 	// description - option description in help print
 #define BOOLEAN_T_ARG(name, flag, long_arg, description) \
 	BOOLEAN_ARG(name, true, flag, long_arg, description)

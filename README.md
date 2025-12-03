@@ -27,7 +27,7 @@ A single-header argument parser, writen in C++ made for simple use and automatic
 
 // Define boolean flags
 #define BOOLEAN_ARGS \
-    BOOLEAN_ARG(help, "-h", "Show help")
+    BOOLEAN_T_ARG(help, "-h", "--help", "Show help")
 ```
 
 ### 2. Include CppCmdArgs
@@ -116,8 +116,8 @@ Boolean flags sets its values to `true` or `false` when selected by the user:
 
 ```cpp
 #define BOOLEAN_ARGS \
-    BOOLEAN_T_ARG(true_setter, flag or "", long_arg or "", "label", "description") \
-    BOOLEAN_F_ARG(false_setter, flag or "", long_arg or "", "label", "description")
+    BOOLEAN_T_ARG(true_setter, flag or "", long_arg or "", "description") \
+    BOOLEAN_F_ARG(false_setter, flag or "", long_arg or "", "description")
 ```
 
 ## Advanced Usage
