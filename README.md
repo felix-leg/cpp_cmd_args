@@ -146,8 +146,8 @@ if( !cmd_args::parse(argc, argv, args, errors) ) {
 
 ## Installation
 
-1. Download `cmd_args.h`
+1. Download `cmd_args.hpp`
 2. Place it in your project directory or include path
-3. Include it in one of your source files: `#include "cmd_args.h"`
+3. Include it in one of your source files: `#include "cmd_args.hpp"`
 
 No compilation or linking required &mdash; it's header-only!
