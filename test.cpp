@@ -6,7 +6,8 @@
 #define BOOLEAN_ARGS \
 	BOOLEAN_T_ARG(help, "-h", "--help", "Prints this help message and exits") \
 	BOOLEAN_T_ARG(set_T, "-t", "--set-true", "Flag sets true value") \
-	BOOLEAN_F_ARG(set_F, "-f", "--set-false", "Flag sets false value")
+	BOOLEAN_F_ARG(set_F, "-f", "--set-false", "Flag sets false value") \
+	BOOLEAN_MANY_ARG(many_bool, "-m", "--many", "Flag that can be set multiple times")
 
 #define REQUIRED_ARGS \
 	REQUIRED_INT_ARG(integer, "-i", "--int-value", "integer", "Required integer value")
@@ -36,6 +37,7 @@ int main(int argc, char** argv) {
 	}
 	std::cout << "set_T = " << std::boolalpha << args.set_T << std::endl;
 	std::cout << "set_F = " << std::boolalpha << args.set_F << std::endl;
+	std::cout << "many_bool = " << args.many_bool << std::endl;
 	std::cout << "integer = " << args.integer << std::endl;
 	std::cout << "size_value = " << args.size_value << std::endl;
 	std::cout << "float_value = " << args.float_value << std::endl;

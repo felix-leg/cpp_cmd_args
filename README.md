@@ -120,6 +120,9 @@ Boolean flags sets its values to `true` or `false` when selected by the user:
     BOOLEAN_F_ARG(false_setter, flag or "", long_arg or "", "description")
 ```
 
+Optionally there is also `BOOLEAN_MANY_ARG(name, flag, long_arg, description)` that allow
+a boolean flag to be set more than once. The value of `args.name` will be then of `unsigned int` type.
+
 ## Advanced Usage
 
 ### Short and long flags

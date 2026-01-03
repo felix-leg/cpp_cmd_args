@@ -8,6 +8,7 @@
 #include <print>
 #include <string_view>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -80,8 +81,10 @@
 	OPTIONAL_ARG(double, name, default, flag, long_arg, label, description)
 
 // BOOLEAN_<default>_ARG(name, flag, long_arg, description)
+// BOOLEAN_MANY_ARG(name, flag, long_arg, description)
 	// name - field name in args_t
 	// default - (T)rue or (F)alse value as the value set by this option
+	// MANY - this flag can be set many times (the value of this option is a number)
 	// flag - short option flag (leave "" for no flag)
 	// long_arg - long option name (leave "" for no long option)
 	// description - option description in help print
@@ -104,8 +107,10 @@ namespace cmd_args {
 		std::string long_opt_name;
 		bool has_short;
 		bool has_long;
+		bool is_req;
+		unsigned int written;
 	public:
-		Acceptor(const char* short_name, const char* long_name, T* value_to_set) {
+		Acceptor(const char* short_name, const char* long_name, T* value_to_set, bool is_required) {
 			if( *short_name == '\0' ) {
 				has_short = false;
 			} else {
@@ -133,6 +138,8 @@ namespace cmd_args {
 			}
 			
 			result = value_to_set;
+			is_req = is_required;
+			written = 0u;
 		}
 		
 		bool accept_short(const char flag) {
@@ -151,57 +158,74 @@ namespace cmd_args {
 			}
 		}
 		
-		void write(const std::string_view value) { /* default = no-op */ }
+		bool satisfied() const {
+			if( is_req ) {
+				return written == 1;
+			} else {
+				return true;
+			}
+		}
+		
+		void write(const std::string_view value, bool additive) { /* default = no-op */ }
 		void write(bool value) { /* default = no-op */ }
+	private:
+		void do_write(T&& value, bool additive) {
+			if( additive ) {
+				if constexpr ( std::is_same_v<T, char> ) {
+					// no additive
+					*result = value;
+				} else {
+					*result += value;
+				}
+			} else {
+				*result = value;
+			}
+			written += 1u;
+		}
 	};
 	
 	template<>
-	void Acceptor<std::string>::write(const std::string_view value) {
-		*result = std::string{value};
+	void Acceptor<std::string>::write(const std::string_view value, bool additive) {
+		do_write( std::string{value}, additive );
 	}
 	template<>
-	void Acceptor<char>::write(const std::string_view value) {
-		*result = value[0];
+	void Acceptor<char>::write(const std::string_view value, bool additive) {
+		char v = value[0];
+		do_write( std::move(v), additive );
 	}
 	template<>
-	void Acceptor<int>::write(const std::string_view value) {
-		*result = std::atoi(value.data());
+	void Acceptor<int>::write(const std::string_view value, bool additive) {
+		do_write( std::atoi(value.data()), additive );
 	}
 	template<>
-	void Acceptor<unsigned int>::write(const std::string_view value) {
-		*result = static_cast<unsigned int>(std::atoi(value.data()));
+	void Acceptor<unsigned int>::write(const std::string_view value, bool additive) {
+		do_write( static_cast<unsigned int>(std::atoi(value.data())), additive );
 	}
 	template<>
-	void Acceptor<long>::write(const std::string_view value) {
-		*result = std::atol(value.data());
+	void Acceptor<long>::write(const std::string_view value, bool additive) {
+		do_write( std::atol(value.data()), additive );
 	}
 	template<>
-	void Acceptor<unsigned long>::write(const std::string_view value) {
-		[[maybe_unused]] char* end = const_cast<char*>(value.data() + value.size());
-		*result = std::strtoul(value.data(), &end, 10);
+	void Acceptor<unsigned long>::write(const std::string_view value, bool additive) {
+		char* end = const_cast<char*>(value.data() + value.size());
+		do_write( std::strtoul(value.data(), &end, 10), additive );
 	}
 	template<>
-	void Acceptor<long long>::write(const std::string_view value) {
-		*result = std::atoll(value.data());
+	void Acceptor<long long>::write(const std::string_view value, bool additive) {
+		do_write( std::atoll(value.data()), additive );
 	}
 	template<>
-	void Acceptor<unsigned long long>::write(const std::string_view value) {
-		[[maybe_unused]] char* end = const_cast<char*>(value.data() + value.size());
-		*result = std::strtoull(value.data(), &end, 10);
-	}
-	/*
-	template<>
-	void Acceptor<size_t>::write(const std::string_view value) {
-		*result = static_cast<size_t>(std::strtoull(value.data(), value.data() + value.size(), 10));
-	}
-	*/
-	template<>
-	void Acceptor<float>::write(const std::string_view value) {
-		*result = static_cast<float>(std::atof(value.data()));
+	void Acceptor<unsigned long long>::write(const std::string_view value, bool additive) {
+		char* end = const_cast<char*>(value.data() + value.size());
+		do_write( std::strtoull(value.data(), &end, 10), additive );
 	}
 	template<>
-	void Acceptor<double>::write(const std::string_view value) {
-		*result = std::atof(value.data());
+	void Acceptor<float>::write(const std::string_view value, bool additive) {
+		do_write( static_cast<float>(std::atof(value.data())), additive );
+	}
+	template<>
+	void Acceptor<double>::write(const std::string_view value, bool additive) {
+		do_write( std::atof(value.data()), additive );
 	}
 	template<>
 	void Acceptor<bool>::write(bool value) {
@@ -225,8 +249,10 @@ namespace cmd_args {
 	#endif
 	#ifdef BOOLEAN_ARGS
 	#define BOOLEAN_ARG(...) +1
+	#define BOOLEAN_MANY_ARG(...) +1
 	constexpr unsigned short BooleanArgsCount = 0 BOOLEAN_ARGS;
 	#undef BOOLEAN_ARG
+	#undef BOOLEAN_MANY_ARG
 	#else
 	constexpr unsigned short BooleanArgsCount = 0;
 	#endif
@@ -250,8 +276,10 @@ namespace cmd_args {
 		
 		#ifdef BOOLEAN_ARGS
 		#define BOOLEAN_ARG(name, ...) bool name;
+		#define BOOLEAN_MANY_ARG(name, ...) unsigned int name;
 		BOOLEAN_ARGS
 		#undef BOOLEAN_ARG
+		#undef BOOLEAN_MANY_ARG
 		#endif
 	};
 	
@@ -271,8 +299,10 @@ namespace cmd_args {
 			
 			#ifdef BOOLEAN_ARGS
 			#define BOOLEAN_ARG(name, value, ...) .name = (! value),
+			#define BOOLEAN_MANY_ARG(name, ...) .name = 0u,
 			BOOLEAN_ARGS
 			#undef BOOLEAN_ARG
+			#undef BOOLEAN_MANY_ARG
 			#endif
 		};
 	}
@@ -288,26 +318,29 @@ namespace cmd_args {
 		
 		#ifdef REQUIRED_ARGS
 		#define REQUIRED_ARG(type, name, flag, long_arg, ...) \
-			Acceptor name ## _acc {flag, long_arg, &(args.name)};
+			Acceptor name ## _acc {flag, long_arg, &(args.name), true};
 		REQUIRED_ARGS
 		#undef REQUIRED_ARG
 		#endif
 		
 		#ifdef OPTIONAL_ARGS
 		#define OPTIONAL_ARG(type, name, default, flag, long_arg, ...) \
-			Acceptor name ## _acc {flag, long_arg, &(args.name)};
+			Acceptor name ## _acc {flag, long_arg, &(args.name), false};
 		OPTIONAL_ARGS
 		#undef OPTIONAL_ARG
 		#endif
 		
 		#ifdef BOOLEAN_ARGS
 		#define BOOLEAN_ARG(name, value, flag, long_arg, ...) \
-			Acceptor name ## _acc {flag, long_arg, &(args.name)};
+			Acceptor name ## _acc {flag, long_arg, &(args.name), false};
+		#define BOOLEAN_MANY_ARG(name, flag, long_arg, ...) \
+			Acceptor name ## _acc {flag, long_arg, &(args.name), false};
 		BOOLEAN_ARGS
 		#undef BOOLEAN_ARG
+		#undef BOOLEAN_MANY_ARG
 		#endif
 		
-		unsigned short required_left = RequiredArgsCount;
+		bool more_than_once = false;
 		for(int i=1; i<argc; ++i) {
 			std::string_view arg{argv[i]};
 			
@@ -320,9 +353,15 @@ namespace cmd_args {
 						name ## _acc .write(value); \
 						continue; \
 					}
+				#define BOOLEAN_MANY_ARG(name, ...) \
+					if( name ## _acc .accept_long(arg) ) { \
+						name ## _acc .write("1"sv, true); \
+						continue; \
+					}
 				
 				BOOLEAN_ARGS
 				#undef BOOLEAN_ARG
+				#undef BOOLEAN_MANY_ARG
 				#endif
 				
 				std::string_view param{};
@@ -343,8 +382,11 @@ namespace cmd_args {
 							errors.push_back(std::format("Argument --{} requires a value.", arg)); \
 							continue; \
 						} \
-						name ## _acc .write(param); \
-						--required_left; \
+						name ## _acc .write(param, false); \
+						if( ! name ## _acc .satisfied() ) { \
+							errors.push_back(std::string{"Required argument specified more than once."}); \
+							more_than_once = true; \
+						} \
 						continue; \
 					}
 				
@@ -359,7 +401,7 @@ namespace cmd_args {
 							errors.push_back(std::format("Argument --{} requires a value.", arg)); \
 							continue; \
 						} \
-						name ## _acc .write(param); \
+						name ## _acc .write(param, false); \
 						continue; \
 					}
 				
@@ -369,7 +411,6 @@ namespace cmd_args {
 				
 				errors.push_back(std::format("Unrecognized --{} argument.", arg));
 			} else if( arg.starts_with("-"sv) ) { // short args
-				bool accepted = false;
 				arg.remove_prefix(1);
 				
 				while( ! arg.empty() ) {
@@ -377,13 +418,19 @@ namespace cmd_args {
 					#define BOOLEAN_ARG(name, value, ...) \
 						if( name ## _acc .accept_short(arg[0]) ) { \
 							name ## _acc .write(value); \
-							accepted = true; \
+							arg.remove_prefix(1); \
+							continue; \
+						}
+					#define BOOLEAN_MANY_ARG(name, ...) \
+						if( name ## _acc .accept_short(arg[0]) ) { \
+							name ## _acc .write("1"sv, true); \
 							arg.remove_prefix(1); \
 							continue; \
 						}
 					
 					BOOLEAN_ARGS
 					#undef BOOLEAN_ARG
+					#undef BOOLEAN_MANY_ARG
 					#endif
 					
 					#ifdef REQUIRED_ARGS
@@ -398,9 +445,11 @@ namespace cmd_args {
 								errors.push_back(std::format("Argument -{} requires a value.", arg_name)); \
 								break; \
 							} \
-							name ## _acc .write(arg); \
-							--required_left; \
-							accepted = true; \
+							name ## _acc .write(arg, false); \
+							if( ! name ## _acc .satisfied() ) { \
+								errors.push_back(std::string{"Required argument specified more than once."}); \
+								more_than_once = true; \
+							} \
 							break; \
 						}
 					
@@ -420,8 +469,7 @@ namespace cmd_args {
 								errors.push_back(std::format("Argument -{} requires a value.", arg_name)); \
 								break; \
 							} \
-							name ## _acc .write(arg); \
-							accepted = true; \
+							name ## _acc .write(arg, false); \
 							break; \
 						}
 					
@@ -432,16 +480,21 @@ namespace cmd_args {
 					errors.push_back(std::format("Unrecognized -{} argument.", arg[0]));
 					arg.remove_prefix(1);
 				}
-				
-				if( accepted ) { continue; }
 			} else { //unknown args
 				errors.push_back(std::format("Unrecognized parameter: {}.", arg));
 			}
 		}
 		
-		if( required_left != 0 ) {
+		#ifdef REQUIRED_ARGS
+			#define REQUIRED_ARG(type, name, ...) \
+				all_satisfied = all_satisfied && name ## _acc .satisfied();
+		bool all_satisfied = true;
+		REQUIRED_ARGS
+		if( ! all_satisfied && ! more_than_once ) {
 			errors.push_back(std::string{"Not enough required arguments specified."});
 		}
+		#undef REQUIRED_ARG
+		#endif
 		
 		return (errors.empty());
 	}
@@ -451,7 +504,6 @@ namespace cmd_args {
 	 ***************************************/
 	
 	void print_help(const char* program_name) {
-		//const unsigned short AllArgsCount = RequiredArgsCount + OptionalArgsCount + BooleanArgsCount;
 		std::vector<std::string> arg_names{};
 		std::vector<std::string> arg_desc{};
 		size_t max_length = 0;
@@ -491,8 +543,16 @@ namespace cmd_args {
 				std::string_view pipe{(!short_n.empty() && !long_n.empty()) ? " | " : ""}; \
 				std::print("{}[{}{}{}]", std::exchange( space_needed, true ) ? " " : "", short_n, pipe, long_n); \
 			}
+		#define BOOLEAN_MANY_ARG(name, flag, long_arg, ...) \
+			{ \
+				std::string_view short_n{flag}; \
+				std::string_view long_n{long_arg}; \
+				std::string_view pipe{(!short_n.empty() && !long_n.empty()) ? " | " : ""}; \
+				std::print("{}[{}{}{} ...]", std::exchange( space_needed, true) ? " " : "", short_n, pipe, long_n); \
+			}
 		BOOLEAN_ARGS
 		#undef BOOLEAN_ARG
+		#undef BOOLEAN_MANY_ARG
 		#endif
 		std::print("\n\n");
 		
@@ -558,6 +618,17 @@ namespace cmd_args {
 				max_length = (len > max_length) ? len : max_length; \
 				arg_desc.push_back(std::string{description}); \
 			}
+		#define BOOLEAN_MANY_ARG(name_, flag, long_arg, description) \
+			{ \
+				std::string short_n{flag}; \
+				std::string long_n{long_arg}; \
+				std::string pipe{(!short_n.empty() && !long_n.empty()) ? " | " : ""}; \
+				\
+				arg_names.push_back(short_n + pipe + long_n + " (multiple)"); \
+				auto len = arg_names.back().length(); \
+				max_length = (len > max_length) ? len : max_length; \
+				arg_desc.push_back(std::string{description}); \
+			}
 		
 		std::print(BOLD_TEXT "BOOLEAN ARGUMENTS:" RESET_TEXT "\n");
 		max_length = 0; arg_names.clear(); arg_desc.clear();
@@ -567,6 +638,7 @@ namespace cmd_args {
 			std::print("\t{}{}    {}\n", arg_names[i], spaces.substr(arg_names[i].length()), arg_desc[i]);
 		}
 		#undef BOOLEAN_ARG
+		#undef BOOLEAN_MANY_ARG
 		#endif
 	}
 	
